@@ -1,0 +1,254 @@
+
+name: Build CYBER HAWK APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Create Android project
+        run: |
+          mkdir -p app/src/main/java/com/cyberhawk/scanner
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "CyberHawk"
+          include(":app")
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.cyberhawk.scanner'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.cyberhawk.scanner'
+                  minSdk 23
+                  targetSdk 35
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <application
+                  android:theme="@android:style/Theme.Material.NoActionBar"
+                  android:label="CYBER HAWK"
+                  android:usesCleartextTraffic="false">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/cyberhawk/scanner/MainActivity.kt <<'EOF'
+          package com.cyberhawk.scanner
+
+          import android.app.Activity
+          import android.os.Bundle
+          import android.graphics.Color
+          import android.view.Gravity
+          import android.widget.*
+          import java.net.URL
+          import java.net.HttpURLConnection
+          import kotlin.concurrent.thread
+
+          class MainActivity : Activity() {
+              private lateinit var output: TextView
+              private lateinit var input: EditText
+
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+
+                  val layout = LinearLayout(this)
+                  layout.orientation = LinearLayout.VERTICAL
+                  layout.setPadding(25, 35, 25, 25)
+                  layout.setBackgroundColor(Color.rgb(8, 15, 25))
+
+                  val title = TextView(this)
+                  title.text = "🦅 CYBER HAWK"
+                  title.textSize = 27f
+                  title.gravity = Gravity.CENTER
+                  title.setTextColor(Color.rgb(0,255,150))
+                  layout.addView(title)
+
+                  val subtitle = TextView(this)
+                  subtitle.text = "WEBSITE SECURITY SCANNER"
+                  subtitle.gravity = Gravity.CENTER
+                  subtitle.setTextColor(Color.WHITE)
+                  layout.addView(subtitle)
+
+                  input = EditText(this)
+                  input.hint = "https://example.com"
+                  input.setSingleLine(true)
+                  input.setTextColor(Color.WHITE)
+                  input.setHintTextColor(Color.GRAY)
+                  layout.addView(input)
+
+                  val button = Button(this)
+                  button.text = "START SECURITY SCAN"
+                  layout.addView(button)
+
+                  output = TextView(this)
+                  output.textSize = 15f
+                  output.setTextColor(Color.WHITE)
+                  layout.addView(output)
+
+                  setContentView(layout)
+
+                  button.setOnClickListener {
+                      val raw = input.text.toString().trim()
+                      val url = try {
+                          URL(raw).also {
+                              require(it.protocol == "https")
+                          }
+                      } catch (e: Exception) {
+                          output.text = "Enter a valid HTTPS website."
+                          return@setOnClickListener
+                      }
+
+                      button.isEnabled = false
+                      output.text = "Scanning authorized website..."
+
+                      thread {
+                          val result = StringBuilder()
+                          result.append("CYBER HAWK REPORT\n\n")
+                          result.append("Target: ${url.host}\n")
+                          result.append("HTTPS: Enabled in URL\n\n")
+
+                          try {
+                              val conn = url.openConnection()
+                                  as HttpURLConnection
+                              conn.requestMethod = "GET"
+                              conn.connectTimeout = 10000
+                              conn.readTimeout = 10000
+                              conn.instanceFollowRedirects = false
+                              conn.setRequestProperty(
+                                  "User-Agent", "CyberHawk-Security-Scanner/1.0"
+                              )
+
+                              val status = conn.responseCode
+                              result.append("HTTP status: $status\n\n")
+
+                              val headers = listOf(
+                                  "Strict-Transport-Security",
+                                  "Content-Security-Policy",
+                                  "X-Content-Type-Options",
+                                  "X-Frame-Options",
+                                  "Referrer-Policy"
+                              )
+
+                              result.append("SECURITY HEADERS\n")
+                              headers.forEach { h ->
+                                  result.append(
+                                      "$h: " +
+                                      if (conn.getHeaderField(h) != null)
+                                          "PRESENT\n" else "NOT FOUND\n"
+                                  )
+                              }
+                              conn.disconnect()
+
+                              result.append("\nPUBLIC ROUTE CHECK\n")
+                              listOf(
+                                  "/admin", "/login", "/wp-admin"
+                              ).forEach { path ->
+                                  try {
+                                      val check = URL(
+                                          url.protocol + "://" +
+                                          url.authority + path
+                                      ).openConnection() as HttpURLConnection
+                                      check.requestMethod = "HEAD"
+                                      check.connectTimeout = 5000
+                                      check.readTimeout = 5000
+                                      check.instanceFollowRedirects = false
+                                      val code = check.responseCode
+                                      result.append("$path : HTTP $code\n")
+                                      check.disconnect()
+                                  } catch (e: Exception) {
+                                      result.append("$path : NOT VERIFIED\n")
+                                  }
+                              }
+
+                              result.append(
+                                  "\nSQL Injection: NOT TESTED\n" +
+                                  "XSS: NOT TESTED\n" +
+                                  "Password bypass: NOT PERFORMED\n" +
+                                  "\nThis is a basic passive scan. " +
+                                  "Missing headers or routes do not " +
+                                  "automatically prove a vulnerability."
+                              )
+
+                          } catch (e: Exception) {
+                              result.append(
+                                  "\nScan error: ${e.message}\n" +
+                                  "Check network and website access."
+                              )
+                          }
+
+                          runOnUiThread {
+                              output.text = result.toString()
+                              button.isEnabled = true
+                          }
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CYBER-HAWK-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
